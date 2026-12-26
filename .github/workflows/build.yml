@@ -65,8 +65,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
+        # Tanpa submodules: repo tidak punya submodule, dan container
+        # ubuntu:20.04 belum terpasang git saat checkout berjalan.
 
       - name: Install toolchain (old glibc)
         run: |
