@@ -1,0 +1,108 @@
+name: Scan libGTASA symbols
+
+on:
+  workflow_dispatch:
+
+jobs:
+  scan-v7a:
+    name: Scan armeabi-v7a
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+
+      - name: Scan symbols
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          LIB="libgtasa/armeabi-v7a/libGTASA.so"
+
+          echo "=== CTxdStore ==="
+          $READELF -Ws $LIB | grep -i "txdstore\|txdslot\|currenttxd\|addref\|removeref\|pushcurrent\|popcurrent\|loadtxd" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CFileLoader (collision) ==="
+          $READELF -Ws $LIB | grep -i "fileloader\|loadcollision\|colmodel" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== RenderWare ==="
+          $READELF -Ws $LIB | grep -E "RwStream|RpClump|RpAtomic|RwFrame" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CGame::Process ==="
+          $READELF -Ws $LIB | grep -i "cgame.*process\|cprocess\|gameprocess" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CModelInfo ==="
+          $READELF -Ws $LIB | grep -i "modelinfo.*ptr\|ms_model" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CStreaming ==="
+          $READELF -Ws $LIB | grep -i "streaming.*request\|streaming.*load\|streaming.*remove" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CVehicleModelInfo ==="
+          $READELF -Ws $LIB | grep -i "vehiclemodelinfo\|commonvehicle\|setclump" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CPedModelInfo ==="
+          $READELF -Ws $LIB | grep -i "pedmodelinfo\|setclump" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== FxManager ==="
+          $READELF -Ws $LIB | grep -i "fxman\|createfxsystem\|fxsystem.*play\|fxsystem.*kill\|g_fxMan" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== Camera shake ==="
+          $READELF -Ws $LIB | grep -i "camshake\|CamShakeNoPos" | grep -v "UNDEF" || echo "(none)"
+
+      - name: Upload full symbol dump
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          $READELF -Ws libgtasa/armeabi-v7a/libGTASA.so | grep -v "UNDEF" > symbols_v7a.txt
+          wc -l symbols_v7a.txt
+
+      - name: Upload symbol dump artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-armeabi-v7a
+          path: symbols_v7a.txt
+
+  scan-v8a:
+    name: Scan arm64-v8a
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+
+      - name: Scan symbols
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          LIB="libgtasa/arm64-v8a/libGTASA.so"
+
+          echo "=== CTxdStore ==="
+          $READELF -Ws $LIB | grep -i "txdstore\|txdslot\|currenttxd\|addref\|removeref\|pushcurrent\|popcurrent\|loadtxd" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CFileLoader (collision) ==="
+          $READELF -Ws $LIB | grep -i "fileloader\|loadcollision\|colmodel" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== RenderWare ==="
+          $READELF -Ws $LIB | grep -E "RwStream|RpClump|RpAtomic|RwFrame" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== CGame::Process ==="
+          $READELF -Ws $LIB | grep -i "cgame.*process\|gameprocess" | grep -v "UNDEF" || echo "(none)"
+
+          echo "=== FxManager ==="
+          $READELF -Ws $LIB | grep -i "fxman\|createfxsystem\|fxsystem" | grep -v "UNDEF" || echo "(none)"
+
+      - name: Upload full symbol dump
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          $READELF -Ws libgtasa/arm64-v8a/libGTASA.so | grep -v "UNDEF" > symbols_v8a.txt
+          wc -l symbols_v8a.txt
+
+      - name: Upload symbol dump artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-arm64-v8a
+          path: symbols_v8a.txt
