@@ -19,7 +19,7 @@ if(MSVC)
 endif()
 
 # -----------------------------------------------------------------------
-# Fetch open.mp SDK + SA-MP plugin SDK (menyediakan amx/amx.h)
+# Fetch open.mp SDK + Pawn compiler source (menyediakan amx/amx.h)
 # -----------------------------------------------------------------------
 include(FetchContent)
 
@@ -32,14 +32,13 @@ FetchContent_Declare(omp-sdk
 )
 FetchContent_MakeAvailable(omp-sdk)
 
-# SA-MP plugin SDK — menyediakan amx/amx.h dan plugincommon.h
-# Dibutuhkan oleh omp SDK pawn.hpp (dan oleh kita untuk AMX exports).
-FetchContent_Declare(samp-plugin-sdk
-    GIT_REPOSITORY https://github.com/Zeex/samp-plugin-sdk.git
+# Pawn compiler source — menyediakan amx/amx.h yang dibutuhkan pawn.hpp
+FetchContent_Declare(pawn-compiler
+    GIT_REPOSITORY https://github.com/openmultiplayer/compiler.git
     GIT_TAG        master
     GIT_SHALLOW    TRUE
 )
-FetchContent_MakeAvailable(samp-plugin-sdk)
+FetchContent_MakeAvailable(pawn-compiler)
 
 # -----------------------------------------------------------------------
 # presmod_http target
@@ -51,10 +50,15 @@ set_target_properties(presmod_http PROPERTIES
     OUTPUT_NAME "presmod_http"
 )
 
-# omp SDK + samp-plugin-sdk (amx.h) include paths
+# omp SDK + Pawn compiler source (amx.h) include paths
 target_link_libraries(presmod_http PRIVATE OMP-SDK)
 target_include_directories(presmod_http PRIVATE
-    ${samp-plugin-sdk_SOURCE_DIR}   # provides amx/amx.h, plugincommon.h
+    ${pawn-compiler_SOURCE_DIR}/source        # amx/amx.h
+    ${pawn-compiler_SOURCE_DIR}/source/linux  # Linux-specific AMX headers
+)
+target_compile_definitions(presmod_http PRIVATE
+    HAVE_STDINT_H=1
+    PAWN_CELL_SIZE=32
 )
 
 target_compile_definitions(presmod_http PRIVATE
