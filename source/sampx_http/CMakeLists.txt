@@ -19,11 +19,11 @@ if(MSVC)
 endif()
 
 # -----------------------------------------------------------------------
-# Fetch open.mp SDK
-# Provides: OMP-SDK (interface target with headers + glm/robin-hood/etc.)
+# Fetch open.mp SDK + SA-MP plugin SDK (menyediakan amx/amx.h)
 # -----------------------------------------------------------------------
 include(FetchContent)
 
+# open.mp SDK — ICore, INetwork, NetworkBitStream, NetworkInEventHandler
 FetchContent_Declare(omp-sdk
     GIT_REPOSITORY https://github.com/openmultiplayer/open.mp-sdk.git
     GIT_TAG        master
@@ -31,6 +31,15 @@ FetchContent_Declare(omp-sdk
     GIT_SUBMODULES_RECURSE TRUE
 )
 FetchContent_MakeAvailable(omp-sdk)
+
+# SA-MP plugin SDK — menyediakan amx/amx.h dan plugincommon.h
+# Dibutuhkan oleh omp SDK pawn.hpp (dan oleh kita untuk AMX exports).
+FetchContent_Declare(samp-plugin-sdk
+    GIT_REPOSITORY https://github.com/Zeex/samp-plugin-sdk.git
+    GIT_TAG        master
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(samp-plugin-sdk)
 
 # -----------------------------------------------------------------------
 # presmod_http target
@@ -42,8 +51,11 @@ set_target_properties(presmod_http PROPERTIES
     OUTPUT_NAME "presmod_http"
 )
 
-# omp SDK include paths — OMP-SDK interface target carries them
+# omp SDK + samp-plugin-sdk (amx.h) include paths
 target_link_libraries(presmod_http PRIVATE OMP-SDK)
+target_include_directories(presmod_http PRIVATE
+    ${samp-plugin-sdk_SOURCE_DIR}   # provides amx/amx.h, plugincommon.h
+)
 
 target_compile_definitions(presmod_http PRIVATE
     NOMINMAX

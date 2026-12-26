@@ -30,11 +30,10 @@
 /* ------------------------------------------------------------------ */
 /*  open.mp SDK                                                        */
 /* ------------------------------------------------------------------ */
-#include "sdk.hpp"              /* ICore, INetwork, NetworkInEventHandler */
-/* Note: pawn.hpp is intentionally NOT included — it requires amx/amx.h
-   from a separate Pawn component SDK. We resolve AMX function pointers
-   ourselves from ppData[PLUGIN_DATA_AMX_EXPORTS] at Load() time, which
-   works with every SA-MP and open.mp version without extra dependencies. */
+#include "sdk.hpp"               /* ICore, INetwork, NetworkInEventHandler */
+#include "Impl/network_impl.hpp" /* NetworkBitStream full definition        */
+/* Note: network_impl.hpp requires amx/amx.h which comes from
+   samp-plugin-sdk (fetched via CMakeLists.txt FetchContent).          */
 
 /* ------------------------------------------------------------------ */
 /*  Platform headers                                                   */
@@ -236,39 +235,27 @@ public:
     /* Called by open.mp on the main thread for every incoming RPC. */
     bool onReceiveRPC(IPlayer &peer, int rpcId, NetworkBitStream &bs) override
     {
-        if (rpcId != PM_RPC_ID) return true; /* not ours — pass through */
+        if (rpcId != PM_RPC_ID) return true;
 
         /*
-         * NetworkBitStream is forward-declared in sdk.hpp but fully defined
-         * only in Impl/network_impl.hpp (which requires amx/amx.h).
-         * We avoid that dependency by reading raw bytes via the bitstream's
-         * base RakNet interface: GetData() returns the underlying byte buffer,
-         * GetNumberOfBytesUsed() gives its length.
-         *
          * Layout sent by the Prestige client plugin:
-         *   uint32  length_in_bits   (little-endian, at byte 0)
-         *   char[]  text             (length_in_bits/8 bytes, no null term)
+         *   uint32  length_in_bits  (little-endian)
+         *   char[]  text            (length_in_bits/8 bytes, no null term)
          */
-        const uint8_t *data  = bs.GetData();
-        const uint32_t total = bs.GetNumberOfBytesUsed();
-
-        if (!data || total < 5) return false;
-
-        /* Read length_in_bits (first 4 bytes, little-endian) */
         uint32_t lenBits = 0;
-        memcpy(&lenBits, data, 4);
+        if (!bs.readUINT32(lenBits)) return false;
+
         const uint32_t lenBytes = (lenBits + 7) / 8;
+        if (lenBytes < 4 || lenBytes > 256) return false;
 
-        if (lenBytes < 4 || lenBytes > 256 || 4 + lenBytes > total) return false;
+        char text[257] = {};
+        if (!bs.readBits(reinterpret_cast<uint8_t *>(text), lenBits)) return false;
+        text[lenBytes] = '\0';
 
-        const char *text = reinterpret_cast<const char *>(data + 4);
-
-        /* Must start with "/pm " */
         if (strncmp(text, "/pm ", 4) != 0) return false;
 
         QueueRpc(peer.getID(), text + 4, lenBytes - 4);
-
-        return false; /* consume — do not forward */
+        return false; /* consume */
     }
 
     /* Register this handler on all networks */
