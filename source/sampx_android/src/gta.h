@@ -12,30 +12,31 @@ struct FxSystem;
 
 namespace sx::gta {
 
-constexpr int kMaxModels = 20000;
-constexpr uintptr_t kMiRefCount = 0x08;
-constexpr uintptr_t kMiTxdIndex = 0x0A;
-constexpr uintptr_t kMiColModel = 0x14;
-constexpr uintptr_t kMiDrawDistance = 0x18;
-constexpr uintptr_t kMiRwObject = 0x1C;
-constexpr size_t kColModelAlloc = 0x40;
+constexpr int    kMaxModels        = 20000;
+constexpr uintptr_t kMiRefCount    = 0x08;
+constexpr uintptr_t kMiTxdIndex    = 0x0A;
+constexpr uintptr_t kMiColModel    = 0x14;
+constexpr uintptr_t kMiDrawDistance= 0x18;
+constexpr uintptr_t kMiRwObject    = 0x1C;
+constexpr size_t   kColModelAlloc  = 0x40;
 
 struct Api {
     void (*GameProcess)() = nullptr;
     void** modelInfoPtrs = nullptr;
 
-    void (*RequestModel)(int, int) = nullptr;
+    void (*RequestModel)(int) = nullptr;
     void (*LoadAllRequestedModels)(bool) = nullptr;
     void (*RemoveModel)(int) = nullptr;
 
-    int (*FindTxdSlot)(const char*) = nullptr;
-    int (*AddTxdSlot)(const char*) = nullptr;
-    bool (*LoadTxd)(int, const char*) = nullptr;
+    /* CTxdStore — signature Android */
+    int  (*FindTxdSlot)(int hashKey) = nullptr;                                   // FindTxdSlotFromHashKey(int)
+    int  (*AddTxdSlot)(const char* name, const char* parent, bool isStatic) = nullptr; // AddTxdSlot(name,parent,static)
+    bool (*LoadTxd)(int slot, RwStream* stream) = nullptr;                        // StartLoadTxd(slot, stream)
     void (*TxdAddRef)(int) = nullptr;
     void (*TxdRemoveRef)(int) = nullptr;
     void (*PushCurrentTxd)() = nullptr;
     void (*PopCurrentTxd)() = nullptr;
-    void (*SetCurrentTxd)(int) = nullptr;
+    void (*SetCurrentTxd)(int, const char*) = nullptr;                            // SetCurrentTxd(int, const char*)
     void (*UseCommonVehicleTxd)() = nullptr;
     void (*StopCommonVehicleTxd)() = nullptr;
 
@@ -50,7 +51,7 @@ struct Api {
     void (*AtomicDeleteRwObject)(void*) = nullptr;
 
     void (*ColModelCtor)(void*) = nullptr;
-    void (*LoadCol1)(unsigned char*, void*) = nullptr;
+    void (*LoadCol1)(unsigned char*, void*, const char*) = nullptr;                 // (buf, model, name)
     void (*LoadCol2)(unsigned char*, unsigned, void*, const char*) = nullptr;
     void (*LoadCol3)(unsigned char*, unsigned, void*, const char*) = nullptr;
     void (*LoadCol4)(unsigned char*, unsigned, void*, const char*) = nullptr;
@@ -66,7 +67,7 @@ struct Api {
     RwFrame* (*RwFrameCreate)() = nullptr;
 
     void* fxManager = nullptr;
-    FxSystem* (*CreateFxSystem)(void*, const char*, RwV3d*, RwMatrix*, unsigned char) = nullptr;
+    FxSystem* (*CreateFxSystem)(void*, const char*, void*, RwMatrix*, unsigned char) = nullptr;
     void (*FxPlay)(FxSystem*) = nullptr;
     void (*FxPlayAndKill)(FxSystem*) = nullptr;
     void (*FxKill)(FxSystem*) = nullptr;
