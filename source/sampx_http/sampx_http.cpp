@@ -30,10 +30,12 @@
 /* ------------------------------------------------------------------ */
 /*  open.mp SDK                                                        */
 /* ------------------------------------------------------------------ */
-#include "sdk.hpp"               /* ICore, INetwork, NetworkInEventHandler */
-#include "Impl/network_impl.hpp" /* NetworkBitStream full definition        */
-/* Note: network_impl.hpp requires amx/amx.h which comes from
-   samp-plugin-sdk (fetched via CMakeLists.txt FetchContent).          */
+#include "sdk.hpp"   /* ICore, INetwork, NetworkInEventHandler, IPlayer */
+/* NetworkBitStream is forward-declared in network.hpp but NOT fully
+   defined in the SDK headers — its implementation lives in the server
+   binary (LegacyNetwork component). We therefore do NOT call any
+   NetworkBitStream methods. Instead we reinterpret it as a minimal
+   RakNet BitStream layout to read the raw bytes we need.             */
 
 /* ------------------------------------------------------------------ */
 /*  Platform headers                                                   */
@@ -238,24 +240,45 @@ public:
         if (rpcId != PM_RPC_ID) return true;
 
         /*
-         * Layout sent by the Prestige client plugin:
-         *   uint32  length_in_bits  (little-endian)
-         *   char[]  text            (length_in_bits/8 bytes, no null term)
+         * NetworkBitStream is forward-declared only in the omp SDK — no
+         * methods are callable from outside the server binary.
+         *
+         * RakNet BitStream memory layout (ABI-stable across all SA-MP
+         * and open.mp builds, x86):
+         *
+         *   offset 0  : unsigned char *data        (ptr to bit buffer)
+         *   offset 4  : int           readOffset   (bits)
+         *   offset 8  : int           numberOfBitsAllocated
+         *   offset 12 : int           numberOfBitsUsed
+         *   offset 16 : bool          copyData
+         *
+         * We reinterpret the reference as a struct to read data/size.
          */
+        struct RakBitStreamLayout {
+            unsigned char *data;
+            int            readOffset;
+            int            bitsAllocated;
+            int            bitsUsed;
+        };
+
+        const auto &raw = reinterpret_cast<const RakBitStreamLayout &>(bs);
+        if (!raw.data || raw.bitsUsed < 32) return false;
+
+        const uint8_t *buf   = raw.data;
+        const uint32_t total = (uint32_t)(raw.bitsUsed + 7) / 8;
+
+        /* Layout:  uint32 lenBits  |  char text[lenBits/8] */
         uint32_t lenBits = 0;
-        if (!bs.readUINT32(lenBits)) return false;
-
+        memcpy(&lenBits, buf, 4);
         const uint32_t lenBytes = (lenBits + 7) / 8;
-        if (lenBytes < 4 || lenBytes > 256) return false;
 
-        char text[257] = {};
-        if (!bs.readBits(reinterpret_cast<uint8_t *>(text), lenBits)) return false;
-        text[lenBytes] = '\0';
+        if (lenBytes < 4 || lenBytes > 256 || 4 + lenBytes > total) return false;
 
+        const char *text = reinterpret_cast<const char *>(buf + 4);
         if (strncmp(text, "/pm ", 4) != 0) return false;
 
         QueueRpc(peer.getID(), text + 4, lenBytes - 4);
-        return false; /* consume */
+        return false; /* consume — do not forward */
     }
 
     /* Register this handler on all networks */

@@ -19,11 +19,12 @@ if(MSVC)
 endif()
 
 # -----------------------------------------------------------------------
-# Fetch open.mp SDK + Pawn compiler source (menyediakan amx/amx.h)
+# Fetch open.mp SDK (header-only interface)
+# NetworkBitStream hanya forward-declared di SDK — kita baca raw bytes
+# via reinterpret_cast, tidak butuh implementasi lengkapnya.
 # -----------------------------------------------------------------------
 include(FetchContent)
 
-# open.mp SDK — ICore, INetwork, NetworkBitStream, NetworkInEventHandler
 FetchContent_Declare(omp-sdk
     GIT_REPOSITORY https://github.com/openmultiplayer/open.mp-sdk.git
     GIT_TAG        master
@@ -31,14 +32,6 @@ FetchContent_Declare(omp-sdk
     GIT_SUBMODULES_RECURSE TRUE
 )
 FetchContent_MakeAvailable(omp-sdk)
-
-# Pawn compiler source — menyediakan amx/amx.h yang dibutuhkan pawn.hpp
-FetchContent_Declare(pawn-compiler
-    GIT_REPOSITORY https://github.com/openmultiplayer/compiler.git
-    GIT_TAG        master
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(pawn-compiler)
 
 # -----------------------------------------------------------------------
 # presmod_http target
@@ -50,16 +43,8 @@ set_target_properties(presmod_http PROPERTIES
     OUTPUT_NAME "presmod_http"
 )
 
-# omp SDK + Pawn compiler source (amx.h) include paths
+# omp SDK include paths
 target_link_libraries(presmod_http PRIVATE OMP-SDK)
-target_include_directories(presmod_http PRIVATE
-    ${pawn-compiler_SOURCE_DIR}/source        # amx/amx.h
-    ${pawn-compiler_SOURCE_DIR}/source/linux  # Linux-specific AMX headers
-)
-target_compile_definitions(presmod_http PRIVATE
-    HAVE_STDINT_H=1
-    PAWN_CELL_SIZE=32
-)
 
 target_compile_definitions(presmod_http PRIVATE
     NOMINMAX
