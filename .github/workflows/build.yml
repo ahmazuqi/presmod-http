@@ -27,9 +27,8 @@ jobs:
 
       - name: Configure CMake (x86)
         working-directory: source/sampx_http
-        run: |
-          cmake -B build -A Win32 -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        shell: pwsh
+        run: cmake -B build -A Win32 -DCMAKE_BUILD_TYPE=Release "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0"
 
       - name: Build
         working-directory: source/sampx_http
@@ -71,12 +70,7 @@ jobs:
 
       - name: Configure CMake (x86)
         working-directory: source/sampx_http
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_CXX_FLAGS="-m32" \
-            -DCMAKE_SHARED_LINKER_FLAGS="-m32" \
-            -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-m32" "-DCMAKE_SHARED_LINKER_FLAGS=-m32" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0"
 
       - name: Build
         working-directory: source/sampx_http

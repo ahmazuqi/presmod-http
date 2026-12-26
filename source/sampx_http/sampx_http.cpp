@@ -30,9 +30,11 @@
 /* ------------------------------------------------------------------ */
 /*  open.mp SDK                                                        */
 /* ------------------------------------------------------------------ */
-#include "sdk.hpp"                        /* ICore, INetwork, etc.    */
-#include "Server/Components/Pawn/pawn.hpp" /* IPawnComponent           */
-#include "Impl/network_impl.hpp"           /* NetworkInEventHandler    */
+#include "sdk.hpp"              /* ICore, INetwork, NetworkInEventHandler */
+/* Note: pawn.hpp is intentionally NOT included — it requires amx/amx.h
+   from a separate Pawn component SDK. We resolve AMX function pointers
+   ourselves from ppData[PLUGIN_DATA_AMX_EXPORTS] at Load() time, which
+   works with every SA-MP and open.mp version without extra dependencies. */
 
 /* ------------------------------------------------------------------ */
 /*  Platform headers                                                   */
