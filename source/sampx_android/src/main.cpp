@@ -41,9 +41,9 @@ void HookedProcess() {
 }
 
 extern "C" void OnModLoad() {
-    sx::Log("sampx android loaded");
+    sx::Log("presmod android loaded");
     if (!sx::gta::Init()) {
-        sx::Log("libGTASA.so not found, sampx disabled");
+        sx::Log("libGTASA.so not found, presmod disabled");
         return;
     }
     bool ok = sx::aml::Hook(reinterpret_cast<uintptr_t>(sx::gta::api.GameProcess), reinterpret_cast<void*>(&HookedProcess), reinterpret_cast<void**>(&g_origProcess));

@@ -10,7 +10,7 @@ namespace sx::net {
 
 namespace {
 
-constexpr const char* kPrefix = "#SX:";
+constexpr const char* kPrefix = "#PM:";
 constexpr size_t kPrefixLen = 4;
 constexpr size_t kMaxFrame = 4096;
 constexpr uint32_t kHelloInterval = 2000;
@@ -113,7 +113,7 @@ void Process() {
 
     if (!g_outbox.empty() && now - g_lastSend >= kSendInterval) {
         g_lastSend = now;
-        std::string cmd = "/sx " + g_outbox.front();
+        std::string cmd = "/pm " + g_outbox.front();
         g_outbox.pop_front();
         if (cmd.size() > 127) cmd.resize(127);
         samp::SendCommand(cmd.c_str());

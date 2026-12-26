@@ -5,7 +5,7 @@
 
 #include <cstdlib>
 
-MYMODCFG(net.aufaaaq.sampx, SAMPX, 1.0, AufaaaQ)
+MYMODCFG(net.arsheerandev.presmod, PRESMOD, 1.2, ArSheeranDev)
 
 namespace sx::aml {
 
