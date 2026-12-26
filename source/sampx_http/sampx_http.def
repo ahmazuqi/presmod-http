@@ -1,0 +1,8 @@
+LIBRARY presmod_http
+EXPORTS
+    Supports
+    Load
+    Unload
+    AmxLoad
+    AmxUnload
+    ProcessTick

@@ -1,0 +1,22 @@
+# Build output
+source/sampx_http/build/
+source/sampx_http/obj/
+source/sampx_http/*.dll
+source/sampx_http/*.so
+source/sampx/build/
+source/sampx_android/build/
+
+# Compiled AMX
+server/filterscripts/*.amx
+
+# Binary plugins (pre-built, not source)
+server/plugins/*.dll
+server/plugins/*.so
+server/plugins/*.cfg
+
+# Client binary (not source)
+client/
+
+# Logs and temp
+*.log
+*.tmp

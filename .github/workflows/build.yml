@@ -1,0 +1,147 @@
+name: Build presmod_http
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'source/sampx_http/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'source/sampx_http/**'
+  workflow_dispatch:
+
+jobs:
+  # ------------------------------------------------------------------ #
+  #  Windows x86 — MSVC + open.mp SDK                                  #
+  # ------------------------------------------------------------------ #
+  build-windows:
+    name: Windows (MSVC x86)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure CMake (x86)
+        working-directory: source/sampx_http
+        run: |
+          cmake -B build -A Win32 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        working-directory: source/sampx_http
+        run: cmake --build build --config Release
+
+      - name: Collect DLL
+        working-directory: source/sampx_http
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -Recurse -Filter "presmod_http.dll" | Select-Object -First 1
+          if (-not $dll) { Write-Error "presmod_http.dll not found"; exit 1 }
+          Copy-Item $dll.FullName presmod_http.dll
+          Write-Host "Built: $($dll.FullName)"
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: presmod_http-windows
+          path: source/sampx_http/presmod_http.dll
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ #
+  #  Linux x86 — GCC multilib + open.mp SDK                            #
+  # ------------------------------------------------------------------ #
+  build-linux:
+    name: Linux (GCC x86)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y g++-multilib cmake ninja-build
+
+      - name: Configure CMake (x86)
+        working-directory: source/sampx_http
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-m32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-m32"
+
+      - name: Build
+        working-directory: source/sampx_http
+        run: cmake --build build
+
+      - name: Collect SO
+        working-directory: source/sampx_http
+        run: |
+          SO=$(find build -name "presmod_http.so" | head -1)
+          [ -z "$SO" ] && { echo "presmod_http.so not found"; exit 1; }
+          cp "$SO" presmod_http.so
+          echo "Built: $SO"
+
+      - name: Upload SO
+        uses: actions/upload-artifact@v4
+        with:
+          name: presmod_http-linux
+          path: source/sampx_http/presmod_http.so
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ #
+  #  Release — push tag v*                                             #
+  # ------------------------------------------------------------------ #
+  release:
+    name: GitHub Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: presmod_http-windows
+          path: dist/
+
+      - name: Download Linux artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: presmod_http-linux
+          path: dist/
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "presmod_http ${{ github.ref_name }}"
+          body: |
+            ## presmod_http ${{ github.ref_name }}
+
+            HTTP asset server + RPC hook untuk SA-MP / open.mp.
+            Satu plugin, tanpa Pawn.RakNet.
+
+            **Credits:** Ar Sheeran Dev
+            **SDK:** [open.mp SDK](https://github.com/openmultiplayer/open.mp-sdk)
+
+            ### server.cfg
+            ```
+            plugins presmod_http
+            ```
+
+            ### Files
+            | File | Platform |
+            |------|----------|
+            | `presmod_http.dll` | Windows |
+            | `presmod_http.so`  | Linux   |
+          files: |
+            dist/presmod_http.dll
+            dist/presmod_http.so

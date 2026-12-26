@@ -1,0 +1,99 @@
+Prestige Client Mod
+Credits: Ar Sheeran Dev
+
+Plugin ASI sisi client untuk SA-MP 0.3.7-R1 dan 0.3.DL.
+
+Prestige memungkinkan server mengirim konten custom ke client secara runtime: model (skin,
+kendaraan, senjata, objek + collision), animasi IFP, audio, timecyc, particle FX, post FX
+dan UI native. File asli GTA tidak dimodifikasi — semua asset di-download ke sampx_cache
+lalu di-load ke memory. Client tanpa plugin otomatis fallback ke model bawaan, gamemode
+tetap berjalan normal.
+
+Paket ini memakai metode server: asset dikirim langsung oleh samp-server melalui plugin
+presmod_http. Plugin ini listen di TCP dengan nomor port yang sama dengan port game (SA-MP
+sendiri hanya memakai UDP), jadi tidak perlu web server terpisah.
+
+Komunikasi client → server memakai OnPlayerCommandText dengan prefix tersembunyi "/pm ",
+sehingga TIDAK memerlukan Pawn.RakNet.
+
+
+ISI PAKET
+
+client\sampx.asi                    plugin client, dipasang di folder GTA
+server\filterscripts\prestige_demo  filterscript demo (/pminfo, /pmcredit, /pmmenu)
+server\include\prestige.inc         API Pawn (ganti sampx.inc, tanpa RakNet)
+server\plugins\presmod_http         HTTP server untuk asset, berjalan di dalam samp-server
+server\presmodels\                  model, texture, collision, audio, timecyc
+source\sampx\                       source code plugin client (CMake, plugin-sdk, samp-api, safetyhook)
+source\sampx_http\                  source code presmod_http (CMakeLists.txt / build_linux.sh)
+source\sampx_android\               source code port Android (mod AML, libsampx.so), eksperimental
+tools\sampx_make_assets.py          generator contoh audio dan preset timecyc
+
+
+INSTALASI SERVER
+
+1. Salin isi folder server\ ke root samp-server.
+2. Tambahkan ke server.cfg:
+     plugins presmod_http
+     filterscripts prestige_demo
+   (pawnraknet TIDAK diperlukan lagi)
+   Untuk server Linux, build presmod_http.so dengan:
+     source/sampx_http/build_linux.sh
+3. Buka port game untuk protokol TCP (bukan hanya UDP) di firewall atau panel hosting.
+4. Set base URL asset di prestige_demo.pwn sesuai IP dan port server lalu compile ulang:
+     Prestige_SetAssetURL("http://ip-server:7777/");
+   Konfigurasi port, folder dan limit koneksi ada di plugins/sampx_http.cfg
+   (atau buat plugins/presmod_http.cfg).
+   presmod_http hanya melayani GET/HEAD untuk file di folder tersebut, tanpa directory
+   listing dan tanpa path traversal.
+   Dependency compile: a_samp, nex-ac (opsional), prestige.
+
+
+INSTALASI CLIENT
+
+1. Pastikan ASI Loader sudah terpasang (umumnya sudah ada di modpack SA-MP).
+2. Salin client\sampx.asi ke folder GTA San Andreas.
+3. Connect ke server — asset di-download otomatis ke GTA\sampx_cache\
+   Log runtime ada di GTA\sampx.log, cek file ini jika ada asset yang gagal di-load.
+
+
+ANDROID (AML, EKSPERIMENTAL)
+
+source\sampx_android berisi port Prestige untuk GTA SA Android dalam bentuk mod
+AndroidModLoader (AML). Hasil build berupa libsampx.so untuk armeabi-v7a, bukan .asi.
+Protokol sama dengan versi PC, jadi server tidak perlu diubah.
+
+Status: belum di-compile dan belum diuji di device, binary belum disertakan.
+
+Fitur yang sudah di-port:
+- Download asset lewat http:// (https belum didukung)
+- Replace model global: skin, kendaraan, senjata, objek + collision + draw distance
+- Timecyc
+- World FX, post FX, camera shake
+
+Belum di-port: varian kendaraan, skin senjata per pemain, FX yang menempel ke entity,
+audio, animasi dan UI.
+
+Build Android:
+  cmake -S source/sampx_android -B build -G Ninja
+        -DCMAKE_TOOLCHAIN_FILE=<ndk>/build/cmake/android.toolchain.cmake
+        -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-21 -DAML_DIR=<androidmodloader>
+  cmake --build build
+Lalu salin libsampx.so ke folder mods milik AML.
+
+
+CATATAN
+
+- PC: hanya GTA SA 1.0 US. Android: hanya libGTASA.so 32-bit (armeabi-v7a).
+- Model custom memakai ID carrier (ID bawaan yang ditimpa), gunakan ID yang tidak dipakai
+  di server. Varian kendaraan dan skin senjata bersifat per kendaraan / per pemain.
+- 0.3.DL mendukung skin dan objek secara native, kendaraan tetap memakai carrier.
+
+
+CREDITS
+
+Prestige Framework: Ar Sheeran Dev
+Basecamp Mount Chiliad: Red County MTA
+Lamborghini Huracan, Ferrari F40, Mari Rose (Dead or Alive), M4A1 TWD: N4SPEED
+Hak cipta mod milik pembuatnya masing-masing.
+Dibangun dengan plugin-sdk, samp-api, safetyhook, BASS dan AndroidModLoader.
