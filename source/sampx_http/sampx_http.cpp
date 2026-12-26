@@ -239,32 +239,36 @@ public:
         if (rpcId != PM_RPC_ID) return true; /* not ours — pass through */
 
         /*
-         * Bitstream layout sent by the Prestige client plugin
-         * (identical to original sampx SX_RPC_SERVER_COMMAND):
+         * NetworkBitStream is forward-declared in sdk.hpp but fully defined
+         * only in Impl/network_impl.hpp (which requires amx/amx.h).
+         * We avoid that dependency by reading raw bytes via the bitstream's
+         * base RakNet interface: GetData() returns the underlying byte buffer,
+         * GetNumberOfBytesUsed() gives its length.
          *
-         *   uint32   length_in_bits  (number of bits that follow)
-         *   char[]   text            (length_in_bits/8 bytes, no null terminator)
-         *
-         * NetworkBitStream inherits RakNet BitStream read helpers.
-         * ReadUINT32 / Read(char*, bits) are available via the omp SDK
-         * network_impl.hpp typedefs.
+         * Layout sent by the Prestige client plugin:
+         *   uint32  length_in_bits   (little-endian, at byte 0)
+         *   char[]  text             (length_in_bits/8 bytes, no null term)
          */
+        const uint8_t *data  = bs.GetData();
+        const uint32_t total = bs.GetNumberOfBytesUsed();
+
+        if (!data || total < 5) return false;
+
+        /* Read length_in_bits (first 4 bytes, little-endian) */
         uint32_t lenBits = 0;
-        if (!bs.readUINT32(lenBits)) return false;
-
+        memcpy(&lenBits, data, 4);
         const uint32_t lenBytes = (lenBits + 7) / 8;
-        if (lenBytes < 4 || lenBytes > 256) return false;
 
-        char text[257] = {};
-        if (!bs.readBits(reinterpret_cast<uint8_t *>(text), lenBits)) return false;
-        text[lenBytes] = '\0';
+        if (lenBytes < 4 || lenBytes > 256 || 4 + lenBytes > total) return false;
+
+        const char *text = reinterpret_cast<const char *>(data + 4);
 
         /* Must start with "/pm " */
         if (strncmp(text, "/pm ", 4) != 0) return false;
 
         QueueRpc(peer.getID(), text + 4, lenBytes - 4);
 
-        return false; /* consume — do not forward to SA-MP */
+        return false; /* consume — do not forward */
     }
 
     /* Register this handler on all networks */
@@ -709,7 +713,6 @@ public:
 
     bool onReceiveRPC(IPlayer &peer, int rpcId, NetworkBitStream &bs) override
     {
-        /* Delegate to the shared handler */
         return g_netHandler.onReceiveRPC(peer, rpcId, bs);
     }
 
