@@ -13,8 +13,13 @@ on:
 
 jobs:
   build-android:
-    name: Android (armeabi-v7a, NDK)
+    name: Android (${{ matrix.abi }}, NDK)
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [armeabi-v7a, arm64-v8a]
 
     steps:
       - name: Checkout
@@ -45,7 +50,7 @@ jobs:
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=${{ steps.setup-ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=armeabi-v7a \
+            -DANDROID_ABI=${{ matrix.abi }} \
             -DANDROID_PLATFORM=android-21 \
             -DAML_DIR="${{ github.workspace }}/aml" \
             -DCMAKE_BUILD_TYPE=Release
@@ -69,7 +74,7 @@ jobs:
       - name: Upload SO
         uses: actions/upload-artifact@v4
         with:
-          name: presmod_android
+          name: presmod_android-${{ matrix.abi }}
           path: source/sampx_android/libpresmod_android.so
           if-no-files-found: error
 
@@ -85,11 +90,22 @@ jobs:
       contents: write
 
     steps:
-      - name: Download artifact
+      - name: Download armeabi-v7a artifact
         uses: actions/download-artifact@v4
         with:
-          name: presmod_android
-          path: dist/
+          name: presmod_android-armeabi-v7a
+          path: dist/armeabi-v7a/
+
+      - name: Download arm64-v8a artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: presmod_android-arm64-v8a
+          path: dist/arm64-v8a/
+
+      - name: Rename artifacts
+        run: |
+          mv dist/armeabi-v7a/libpresmod_android.so dist/libpresmod_android_v7a.so
+          mv dist/arm64-v8a/libpresmod_android.so  dist/libpresmod_android_v8a.so
 
       - name: Create release
         uses: softprops/action-gh-release@v2
@@ -101,15 +117,20 @@ jobs:
             Prestige client mod untuk GTA SA Android via AndroidModLoader (AML).
 
             **Credits:** Ar Sheeran Dev
-            **Target:** armeabi-v7a, Android API 21+
+
+            ### Files
+            | File | ABI | Keterangan |
+            |------|-----|------------|
+            | `libpresmod_android_v7a.so` | armeabi-v7a | 32-bit ARM (kebanyakan SA-MP client) |
+            | `libpresmod_android_v8a.so` | arm64-v8a   | 64-bit ARM |
 
             ### Instalasi
             1. Pasang [AndroidModLoader](https://github.com/RusJJ/AndroidModLoader)
-            2. Copy `libpresmod_android.so` ke folder mods AML
-            3. Isi `presmod.ini` sesuai alamat fungsi `libsamp.so` di client SA-MP-mu
+            2. Copy `.so` yang sesuai ABI device ke folder `mods/` AML, rename ke `libpresmod_android.so`
+            3. Isi `presmod.ini` sesuai alamat fungsi `libsamp.so` client SA-MP-mu
 
-            ### Sinkronisasi dengan server
+            ### Sinkronisasi server
             Gunakan `prestige.inc` dan `presmod_http` di server.
-            Protocol, prefix `/pm `, dan channel `#PM:` sudah sinkron.
           files: |
-            dist/libpresmod_android.so
+            dist/libpresmod_android_v7a.so
+            dist/libpresmod_android_v8a.so
