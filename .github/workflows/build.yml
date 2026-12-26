@@ -52,10 +52,15 @@ jobs:
 
   # ------------------------------------------------------------------ #
   #  Linux x86 — GCC multilib + open.mp SDK                            #
+  #  Dibangun di container ubuntu:20.04 (glibc 2.31) supaya .so      #
+  #  kompatibel dengan host server Linux ber-glibc lama (fix error    #
+  #  GLIBC_ABI_GNU_TLS not found).                                     #
   # ------------------------------------------------------------------ #
   build-linux:
     name: Linux (GCC x86)
     runs-on: ubuntu-latest
+    container:
+      image: ubuntu:20.04
 
     steps:
       - name: Checkout
@@ -63,14 +68,25 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install toolchain
+      - name: Install toolchain (old glibc)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y g++-multilib cmake ninja-build
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            g++-multilib git ca-certificates curl xz-utils \
+            python3 python3-pip make
+          pip3 install --quiet cmake==3.28.3
+          cmake --version
 
       - name: Configure CMake (x86)
         working-directory: source/sampx_http
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-m32" "-DCMAKE_SHARED_LINKER_FLAGS=-m32" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0"
+        run: |
+          cmake -B build -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="-m32" \
+            -DCMAKE_EXE_LINKER_FLAGS="-m32" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-m32" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5.0
 
       - name: Build
         working-directory: source/sampx_http
@@ -83,6 +99,9 @@ jobs:
           [ -z "$SO" ] && { echo "presmod_http.so not found"; exit 1; }
           cp "$SO" presmod_http.so
           echo "Built: $SO"
+          # Pastikan simbol glibc yang dipakai tidak melebihi 2.31
+          GLIBC_MAX=$(objdump -T presmod_http.so 2>/dev/null | grep -o 'GLIBC_2\.[0-9]*' | sort -Vu | tail -1 || true)
+          echo "Highest GLIBC symbol required: ${GLIBC_MAX:-none}"
 
       - name: Upload SO
         uses: actions/upload-artifact@v4
