@@ -1,5 +1,5 @@
 /*
- * presmod_http — HTTP asset server + RPC hook for SA-MP / open.mp
+ * presmod_http — HTTP asset server + RPC passthrough for SA-MP / open.mp
  * Part of the Presmod framework.
  *
  * Credits: Ar Sheeran Dev
@@ -9,22 +9,17 @@
  *   1. HTTP TCP server  — serves GET/HEAD for files in the asset directory
  *                         so the Prestige client plugin can download assets.
  *
- *   2. RPC intercept    — listens for incoming RPC id PM_RPC_ID (50) sent
- *                         by the client plugin, reads the payload string from
- *                         the bitstream, and fires the Pawn public
- *                         "Prestige_OnRPC(playerid, payload[])" on the main
- *                         thread so prestige.inc can handle it.
- *
- * How the RPC intercept works:
- *   open.mp exposes NetworkInEventHandler::onReceiveRPC() via its SDK.
- *   We register as a NetworkInEventHandler on every INetwork the server
- *   has (there is usually only one — the LegacyNetwork for SA-MP clients).
- *   When RPC 50 arrives we consume it (return false) so SA-MP never sees it,
- *   decode the payload, and queue a Pawn callback for ProcessTick().
- *
- *   This is exactly the same approach as modern Pawn.RakNet (katursis/
- *   Pawn.RakNet master branch) — zero raw memory scanning, zero vtable
- *   patching, works on every SA-MP build and on open.mp natively.
+ *   2. RPC passthrough  — registers as NetworkInEventHandler so incoming
+ *                         RPC 50 (the SA-MP client→server command path)
+ *                         is observed but always forwarded untouched.
+ *                         The omp NetworkBitStream layout is internal to
+ *                         the server binary, so it is never decoded here;
+ *                         doing so previously crashed the server on every
+ *                         player command. Client presmod messages arrive
+ *                         as ordinary "/pm ..." commands instead and are
+ *                         consumed safely by prestige.inc's
+ *                         OnPlayerCommandText handler, which then fires
+ *                         Prestige_OnRPC for gamemode-side handling.
  */
 
 /* ------------------------------------------------------------------ */
@@ -237,56 +232,18 @@ public:
     /* Called by open.mp on the main thread for every incoming RPC. */
     bool onReceiveRPC(IPlayer &peer, int rpcId, NetworkBitStream &bs) override
     {
-        if (rpcId != PM_RPC_ID) return true;
-
         /*
-         * NetworkBitStream is forward-declared only in the omp SDK — no
-         * methods are callable from outside the server binary.
-         *
-         * RakNet BitStream memory layout (ABI-stable across all SA-MP
-         * and open.mp builds, x86):
-         *
-         *   offset 0  : unsigned char *data        (ptr to bit buffer)
-         *   offset 4  : int           readOffset   (bits)
-         *   offset 8  : int           numberOfBitsAllocated
-         *   offset 12 : int           numberOfBitsUsed
-         *   offset 16 : bool          copyData
-         *
-         * We reinterpret the reference as a struct to read data/size.
+         * RPC 50 adalah jalur command client→server di SA-MP: setiap
+         * command yang diketik player lewat sini. Handler ini sengaja
+         * pass-through — decoding raw NetworkBitStream pernah membuat
+         * crash (layout internal omp tidak sama dengan RakNet BitStream
+         * mentah), dan komunikasi client presmod sudah ditangani aman
+         * oleh prestige.inc lewat OnPlayerCommandText ("/pm ...").
          */
-        struct RakBitStreamLayout {
-            unsigned char *data;
-            int            readOffset;
-            int            bitsAllocated;
-            int            bitsUsed;
-        };
-
-        const auto &raw = reinterpret_cast<const RakBitStreamLayout &>(bs);
-        if (!raw.data || raw.bitsUsed < 32) return false;
-
-        const uint8_t *buf   = raw.data;
-        const uint32_t total = (uint32_t)(raw.bitsUsed + 7) / 8;
-
-        /* Layout:  uint32 lenBits  |  char text[lenBits/8] */
-        uint32_t lenBits = 0;
-        memcpy(&lenBits, buf, 4);
-        const uint32_t lenBytes = (lenBits + 7) / 8;
-
-        if (lenBytes < 4 || lenBytes > 256 || 4 + lenBytes > total) return false;
-
-        const char *text = reinterpret_cast<const char *>(buf + 4);
-
-        /* Must start with "/pm " */
-        if (strncmp(text, "/pm ", 4) != 0) return false;
-
-        const char *payload = text + 4;
-
-        /* Log handshake client agar mudah diverifikasi dari konsol server. */
-        if (strncmp(payload, "hello", 5) == 0)
-            Log("client handshake from player %d", peer.getID());
-
-        QueueRpc(peer.getID(), payload, lenBytes - 4);
-        return false; /* consume — do not forward */
+        (void)peer;
+        (void)rpcId;
+        (void)bs;
+        return true;
     }
 
     /* Register this handler on all networks */
@@ -649,7 +606,7 @@ PLUGIN_EXPORT bool PLUGIN_CALL Load(void **ppData)
 
     FlushLog();
     g_logprintf("  presmod_http v" PRESMOD_VERSION " by Ar Sheeran Dev loaded."
-                " HTTP: %s  RPC: via omp NetworkInEventHandler",
+                " HTTP: %s  RPC: command passthrough",
                 httpOk ? "on" : "off");
     if (httpOk)
         g_logprintf("  Serving '%s' at http://<server-ip>:%d/",
@@ -681,7 +638,6 @@ PLUGIN_EXPORT void PLUGIN_CALL ProcessTick()
 
 PLUGIN_EXPORT void PLUGIN_CALL Unload()
 {
-    g_netHandler.Uninstall();
     StopHttpServer();
     FlushLog();
     if (g_logprintf) g_logprintf("  presmod_http unloaded.");
@@ -718,8 +674,12 @@ public:
     void onInit(IComponentList * /*components*/) override
     {
         if (!core_) return;
-        if (g_cfg.rpcEnabled)
-            g_netHandler.Install(core_);
+        /*
+         * NetworkInEventHandler sengaja tidak dipasang lagi: RPC 50 adalah
+         * jalur command player dan hanya diteruskan apa adanya oleh server.
+         * Komunikasi client presmod ditangani prestige.inc di
+         * OnPlayerCommandText ("/pm ...").
+         */
         core_->getEventDispatcher().addEventHandler(this);
     }
 
@@ -737,7 +697,6 @@ public:
     void onFree(IComponent *component) override
     {
         if (component == this) {
-            g_netHandler.Uninstall();
             if (core_) core_->getEventDispatcher().removeEventHandler(this);
             core_ = nullptr;
         }
