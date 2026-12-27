@@ -83,7 +83,11 @@ void* ChatHookFn(ChatArgs a) {
 bool Init(ChatFilter filter) {
     if (g_hooked) return true;
     if (!g_firstTry) g_firstTry = Ticks();
-    std::string lib = aml::CfgString("samp", "library", "libsamp.so");
+    std::string lib = aml::CfgString("samp", "library", "auto");
+    if (lib == "auto") {
+        if (aml::LibBase("libAlyn_SAMPMOBILE.so")) lib = "libAlyn_SAMPMOBILE.so";
+        else lib = "libsamp.so";
+    }
     if (!aml::LibBase(lib.c_str())) return false;
 
     uintptr_t chat = Resolve(lib, "chat_symbol", "chat_offset");
@@ -95,7 +99,7 @@ bool Init(ChatFilter filter) {
     if (!chat || !g_sendFn) {
         if (!g_warned && Ticks() - g_firstTry > 10000) {
             g_warned = true;
-            Log("%s found but chat/send addresses are not configured, see sampx.ini", lib.c_str());
+            Log("%s found but chat/send addresses are not configured, see presmod.ini", lib.c_str());
         }
         return false;
     }
