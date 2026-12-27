@@ -1,4 +1,7 @@
 [samp]
+; library:
+;   auto           = deteksi otomatis (Alyn 64-bit / MultiSA / James libsamp.so)
+;   atau isi manual, mis. libMultiSA.so
 library = auto
 chat_symbol =
 chat_offset = 0

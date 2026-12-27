@@ -106,3 +106,43 @@ jobs:
         with:
           name: symbols-arm64-v8a
           path: symbols_v8a.txt
+
+  # ------------------------------------------------------------------ #
+  #  Scan libMultiSA.so — cari kandidat fungsi chat / command client   #
+  #  Tempatkan file di libmultisa/libMultiSA.so di repo.               #
+  # ------------------------------------------------------------------ #
+  scan-multisa:
+    name: Scan libMultiSA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r25c
+
+      - name: Scan symbols
+        run: |
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          LIB="libmultisa/libMultiSA.so"
+          if [ ! -f "$LIB" ]; then
+            echo "libMultiSA.so belum ada di repo — skip."
+            exit 0
+          fi
+          echo "=== chat candidates ==="
+          $READELF -Ws "$LIB" | grep -v UNDEF | grep -iE "chat" || echo "(none)"
+          echo "=== command/send candidates ==="
+          $READELF -Ws "$LIB" | grep -v UNDEF | grep -iE "command|send" || echo "(none)"
+          echo "=== all FUNC GLOBAL ==="
+          $READELF -Ws "$LIB" | grep -v UNDEF | grep FUNC | grep GLOBAL > symbols_multisa.txt
+          wc -l symbols_multisa.txt
+
+      - name: Upload multisa dump
+        if: ${{ hashFiles('libmultisa/libMultiSA.so') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: symbols-libmultisa
+          path: symbols_multisa.txt
+          if-no-files-found: ignore

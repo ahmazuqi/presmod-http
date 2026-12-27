@@ -86,6 +86,7 @@ bool Init(ChatFilter filter) {
     std::string lib = aml::CfgString("samp", "library", "auto");
     if (lib == "auto") {
         if (aml::LibBase("libAlyn_SAMPMOBILE.so")) lib = "libAlyn_SAMPMOBILE.so";
+        else if (aml::LibBase("libMultiSA.so")) lib = "libMultiSA.so";
         else lib = "libsamp.so";
     }
     if (!aml::LibBase(lib.c_str())) return false;
