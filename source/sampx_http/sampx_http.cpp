@@ -275,9 +275,17 @@ public:
         if (lenBytes < 4 || lenBytes > 256 || 4 + lenBytes > total) return false;
 
         const char *text = reinterpret_cast<const char *>(buf + 4);
+
+        /* Must start with "/pm " */
         if (strncmp(text, "/pm ", 4) != 0) return false;
 
-        QueueRpc(peer.getID(), text + 4, lenBytes - 4);
+        const char *payload = text + 4;
+
+        /* Log handshake client agar mudah diverifikasi dari konsol server. */
+        if (strncmp(payload, "hello", 5) == 0)
+            Log("client handshake from player %d", peer.getID());
+
+        QueueRpc(peer.getID(), payload, lenBytes - 4);
         return false; /* consume — do not forward */
     }
 
