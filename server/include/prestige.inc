@@ -750,6 +750,8 @@ static stock PM_HandleClient(playerid, const text[])
         if (gPM_Active[playerid]) return 1;
         gPM_Active[playerid] = true;
 
+        printf("[prestige] handshake player %d client %d", playerid, gPM_Client[playerid]);
+
         new line[192];
         format(line, sizeof line, "ack|%d|%s", PM_PROTOCOL, gPM_AssetURL);
         Prestige_Send(playerid, line);

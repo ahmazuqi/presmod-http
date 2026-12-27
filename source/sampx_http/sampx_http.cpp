@@ -107,6 +107,11 @@
 /* ================================================================== */
 typedef void (*logprintf_t)(const char *fmt, ...);
 
+/* open.mp core — dipakai untuk logging saat berjalan sebagai component.
+   Di jalur legacy plugin (SA-MP biasa) tetap null dan kita memakai
+   logprintf klasik dari ppData. */
+static void *g_core = nullptr;
+
 /* Minimal AMX function pointer types — no amx.h needed */
 typedef long cell_t;
 typedef int  (*amx_FindPublic_t)(void *amx, const char *name, int *index);
@@ -152,9 +157,15 @@ static void FlushLog()
         std::lock_guard<std::mutex> lk(g_logLock);
         lines.swap(g_logQueue);
     }
-    if (g_logprintf)
+    if (g_core) {
+        /* component omp path — catat via ICore */
+        auto *core = static_cast<ICore *>(g_core);
+        for (const auto &l : lines)
+            core->logLn(LogLevel::Message, "%s", l.c_str());
+    } else if (g_logprintf) {
         for (const auto &l : lines)
             g_logprintf(LOG_PREFIX "%s", l.c_str());
+    }
 }
 
 /* ================================================================== */
@@ -669,7 +680,27 @@ public:
         return SemanticVersion(0, 1, 2, 0);
     }
 
-    void onLoad(ICore *c) override { core_ = c; }
+    void onLoad(ICore *c) override
+    {
+        core_ = c;
+        /*
+         * Di mode component omp, Load() plugin klasik tidak pernah
+         * dipanggil, jadi config + HTTP server + logging harus
+         * dihidupkan dari sini.
+         */
+        g_core = static_cast<void *>(c);
+        LoadConfig();
+        bool httpOk = false;
+        if (g_cfg.httpEnabled)
+            httpOk = StartHttpServer();
+        FlushLog();
+        Log("presmod_http v" PRESMOD_VERSION " by Ar Sheeran Dev loaded."
+            " HTTP: %s (component mode)", httpOk ? "on" : "off");
+        if (httpOk)
+            Log("serving '%s' at http://<server-ip>:%d/",
+                g_cfg.dir.c_str(), g_cfg.port);
+        FlushLog();
+    }
 
     void onInit(IComponentList * /*components*/) override
     {
@@ -697,6 +728,9 @@ public:
     void onFree(IComponent *component) override
     {
         if (component == this) {
+            StopHttpServer();
+            FlushLog();
+            g_core = nullptr;
             if (core_) core_->getEventDispatcher().removeEventHandler(this);
             core_ = nullptr;
         }
