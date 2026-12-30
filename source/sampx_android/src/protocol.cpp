@@ -116,7 +116,9 @@ void Process() {
         std::string cmd = "/sx " + g_outbox.front();
         g_outbox.pop_front();
         if (cmd.size() > 127) cmd.resize(127);
+        Log("sending: %s", cmd.c_str());
         samp::SendCommand(cmd.c_str());
+        Log("sent ok");
     }
 }
 
