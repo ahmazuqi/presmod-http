@@ -11,31 +11,7 @@ namespace sx::samp {
 
 namespace {
 
-// -------------------------------------------------------------------------
-// RakNet BitStream minimal — hanya ReadString yang dibutuhkan.
-// Layout BitStream: offset 0 = data ptr, offset 8 = readOffset (bits).
-// -------------------------------------------------------------------------
-struct BitStream {
-    uint8_t*  data;
-    uint32_t  dataSize;      // in bits (numberOfBitsAllocated)
-    uint32_t  readOffset;    // in bits
-    // ... lebih banyak field, tapi kita hanya butuh readOffset dan data
-};
-
-// Baca encoded string SA-MP dari BitStream:
-// 1 byte panjang N, diikuti N byte teks.
-static bool ReadSAMPString(BitStream* bs, char* buf, size_t bufSize) {
-    if (!bs || !buf || bufSize < 1) return false;
-    // readOffset dalam bits
-    size_t byteOff = bs->readOffset / 8;
-    uint8_t* p = bs->data + byteOff;
-    uint8_t len = p[0];
-    if (len == 0 || len >= bufSize) return false;
-    memcpy(buf, p + 1, len);
-    buf[len] = '\0';
-    return true;
-}
-
+// Hapus struct BitStream minimal yang sudah tidak dipakai
 // -------------------------------------------------------------------------
 // Chat filter — dipanggil dengan teks pesan dari server
 // -------------------------------------------------------------------------
@@ -59,21 +35,41 @@ uint32_t g_firstTry  = 0;
 uint32_t g_hookTime  = 0;
 
 // -------------------------------------------------------------------------
-// Hook: ClientMessage(RakNet::BitStream&)
-// Signature: void ClientMessage(RakNet::BitStream&)  — C function (non-member)
+// Hook: Chat::addClientMessage(const std::string& text, const ImColor& color)
+// Dipanggil setelah server message di-decode — teks sudah siap pakai.
+// Signature ARM: r0 = this (Chat*), r1 = &text (std::string*), r2 = &color
+// std::string layout: [0..7] = data ptr atau inline buf, [8..11] = size, ...
+// Untuk small string optimization: jika size <= 15, data inline di offset 0.
 // -------------------------------------------------------------------------
-void* g_origClientMsg = nullptr;
+void* g_origAddClientMsg = nullptr;
 
-void HookClientMessage(BitStream* bs) {
+void HookAddClientMessage(void* self, void* str_ptr, void* color_ptr) {
     // Panggil original dulu
-    reinterpret_cast<void(*)(BitStream*)>(g_origClientMsg)(bs);
+    reinterpret_cast<void(*)(void*, void*, void*)>(g_origAddClientMsg)(self, str_ptr, color_ptr);
 
-    // Baca teks dari BitStream untuk filter
-    char buf[256];
-    if (ReadSAMPString(bs, buf, sizeof buf)) {
-        g_sawChat = true;
-        if (g_filter) g_filter(buf);
+    if (!str_ptr) return;
+    // std::string: 3 kemungkinan layout (SSO):
+    //   offset 0 = char* data (long string) ATAU inline buffer (short string)
+    //   offset 8 = size (uint32_t atau uint64_t)
+    // Cara aman: baca size dulu, lalu tentukan pointer data
+    uintptr_t* sptr = reinterpret_cast<uintptr_t*>(str_ptr);
+    size_t sz = static_cast<size_t>(sptr[1]) & 0xFFFFFF; // cap 16MB
+    if (sz == 0 || sz > 2048) return;
+
+    const char* data = nullptr;
+    // SSO threshold Android libc++ = 22 (or 15) — coba baca sebagai pointer dulu
+    // Kalau pointer valid (bukan stack noise), pakai itu
+    uintptr_t maybe_ptr = sptr[0];
+    if (maybe_ptr > 0x1000) {
+        data = reinterpret_cast<const char*>(maybe_ptr);
+    } else {
+        // inline buffer mulai dari offset 0
+        data = reinterpret_cast<const char*>(str_ptr);
     }
+
+    if (!data) return;
+    g_sawChat = true;
+    if (g_filter) g_filter(data);
 }
 
 // -------------------------------------------------------------------------
@@ -106,12 +102,11 @@ bool Init(ChatFilter filter) {
         lib = "libMultiSA.so";
     }
 
-    // ---- Chat hook: ClientMessage(RakNet::BitStream&) ----
-    // Ini yang membawa semua pesan teks dari server termasuk #SX:
-    uintptr_t chatFn = aml::Sym(lib.c_str(), "_Z13ClientMessageRN6RakNet9BitStreamE");
-    if (!chatFn) chatFn = aml::Sym("libMultiSA.so", "_Z13ClientMessageRN6RakNet9BitStreamE");
-
-    // Fallback ke chat_symbol dari config jika ClientMessage tidak ditemukan
+    // ---- Chat hook: Chat::addClientMessage(const std::string&, const ImColor&) ----
+    // Dipanggil setelah decode — teks sudah siap, tidak perlu baca BitStream.
+    uintptr_t chatFn = aml::Sym(lib.c_str(), "_ZN4Chat16addClientMessageERKNSt6__ndk112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEERK7ImColor");
+    if (!chatFn) chatFn = aml::Sym("libMultiSA.so", "_ZN4Chat16addClientMessageERKNSt6__ndk112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEERK7ImColor");
+    // Fallback ke chat_symbol dari config
     if (!chatFn) chatFn = Resolve(lib, "chat_symbol", "chat_offset");
 
     // ---- Send: SAMPNetwork::SendChatCommand(const char*) ----
@@ -131,8 +126,8 @@ bool Init(ChatFilter filter) {
 
     g_filter = filter;
     g_hooked = aml::Hook(chatFn,
-                         reinterpret_cast<void*>(&HookClientMessage),
-                         &g_origClientMsg);
+                         reinterpret_cast<void*>(&HookAddClientMessage),
+                         &g_origAddClientMsg);
     if (g_hooked) g_hookTime = Ticks();
     Log("samp bridge %s (%s, clientmsg 0x%X, send 0x%X)",
         g_hooked ? "ready" : "failed", lib.c_str(),
