@@ -63,8 +63,8 @@ jobs:
       - name: Collect SO
         working-directory: source/sampx_android
         run: |
-          SO=$(find build -name "libpresmod_android.so" | head -1)
-          [ -z "$SO" ] && { echo "libpresmod_android.so not found"; exit 1; }
+          SO=$(find build -name "libsampx.so" | head -1)
+          [ -z "$SO" ] && { echo "libsampx.so not found"; exit 1; }
           cp "$SO" libsampx.so
           echo "Built: $SO"
           file libsampx.so

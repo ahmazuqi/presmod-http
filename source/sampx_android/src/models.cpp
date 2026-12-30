@@ -22,6 +22,8 @@ constexpr int kRwStreamFile = 2;
 constexpr int kRwStreamRead = 1;
 constexpr unsigned kRwClumpChunk = 0x10;
 constexpr unsigned char kRpAtomicType = 1;
+constexpr int kGameRequired = 0x2;
+constexpr int kKeepInMemory = 0x8;
 
 enum class Kind { Ped, Vehicle, Object, Weapon };
 
@@ -52,11 +54,9 @@ bool ModelInUse(int model) {
 
 int EnsureTxdSlot(int model) {
     char name[24];
-    std::snprintf(name, sizeof(name), "pm_%d", model);
-    // Android: FindTxdSlotFromHashKey(int hash) — hash string dulu bila perlu,
-    // tapi AddTxdSlot selalu berhasil untuk nama baru, jadi kita langsung coba Add.
-    // Cek duplikat lewat hash sederhana tidak tersedia; slot lama di-track di Replacement.
-    int slot = api.AddTxdSlot(name, nullptr, false);
+    std::snprintf(name, sizeof(name), "sx_%d", model);
+    int slot = api.FindTxdSlot(name);
+    if (slot == -1) slot = api.AddTxdSlot(name);
     return slot;
 }
 
@@ -75,7 +75,7 @@ void* LoadColFile(const std::string& path) {
     void* col = std::calloc(1, kColModelAlloc);
     api.ColModelCtor(col);
     bool ok = true;
-    if (!std::memcmp(data.data(), "COLL", 4) && api.LoadCol1) api.LoadCol1(body, col, name);
+    if (!std::memcmp(data.data(), "COLL", 4) && api.LoadCol1) api.LoadCol1(body, col);
     else if (!std::memcmp(data.data(), "COL2", 4) && api.LoadCol2) api.LoadCol2(body, bodySize, col, name);
     else if (!std::memcmp(data.data(), "COL3", 4) && api.LoadCol3) api.LoadCol3(body, bodySize, col, name);
     else if (!std::memcmp(data.data(), "COL4", 4) && api.LoadCol4) api.LoadCol4(body, bodySize, col, name);
@@ -123,7 +123,7 @@ bool LoadOriginal(int model) {
     void* mi = ModelInfo(model);
     if (!mi) return false;
     if (Field<void*>(mi, kMiRwObject)) return true;
-    api.RequestModel(model);
+    api.RequestModel(model, kGameRequired | kKeepInMemory);
     api.LoadAllRequestedModels(false);
     return Field<void*>(mi, kMiRwObject) != nullptr;
 }
@@ -138,14 +138,7 @@ bool Apply(Replacement& r) {
     int slot = r.txdSlot >= 0 ? r.txdSlot : EnsureTxdSlot(r.model);
     if (slot < 0) return false;
     if (r.txdSlot < 0) {
-        // Android StartLoadTxd(slot, RwStream*) — buka stream sendiri.
-        RwStream* txdStream = api.RwStreamOpen(kRwStreamFile, kRwStreamRead, dl::PathOf(r.txd).c_str());
-        bool txdOk = false;
-        if (txdStream) {
-            txdOk = api.LoadTxd(slot, txdStream);
-            api.RwStreamClose(txdStream, nullptr);
-        }
-        if (!txdOk) {
+        if (!api.LoadTxd(slot, dl::PathOf(r.txd).c_str())) {
             Log("txd load failed: %s", r.txd.c_str());
             return false;
         }
@@ -158,7 +151,7 @@ bool Apply(Replacement& r) {
     Field<int16_t>(mi, kMiTxdIndex) = static_cast<int16_t>(slot);
 
     api.PushCurrentTxd();
-    api.SetCurrentTxd(slot, nullptr);
+    api.SetCurrentTxd(slot);
     RpClump* clump = ReadClump(dl::PathOf(r.dff), r.kind == Kind::Vehicle);
     api.PopCurrentTxd();
 

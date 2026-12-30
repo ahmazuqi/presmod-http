@@ -67,7 +67,7 @@ const std::string& GameDir() {
 
 const std::string& CacheDir() {
     static std::string dir = [] {
-        std::string d = GameDir() + "/presmod_cache";
+        std::string d = GameDir() + "/sampx_cache";
         mkdir(d.c_str(), 0755);
         return d;
     }();
@@ -88,8 +88,8 @@ void Log(const char* fmt, ...) {
     va_start(ap, fmt);
     std::vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    __android_log_write(ANDROID_LOG_INFO, "PRESMOD", buf);
-    static FILE* f = std::fopen((GameDir() + "/presmod.log").c_str(), "w");
+    __android_log_write(ANDROID_LOG_INFO, "SAMPX", buf);
+    static FILE* f = std::fopen((GameDir() + "/sampx.log").c_str(), "w");
     if (!f) return;
     time_t now = time(nullptr);
     tm t{};
