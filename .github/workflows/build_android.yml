@@ -1,19 +1,29 @@
-name: Build presmod_android
+name: Build sampx Android (AML)
+
+# Membangun libsampx.so untuk AML dari source/sampx_android.
+# libGTASA.so target tersimpan di libgtasa/<abi>/ — dipakai oleh
+# scan_gtasa workflow untuk verifikasi simbol; build itu sendiri tidak
+# membutuhkan libGTASA.so (NDK toolchain saja sudah cukup).
+# Hasil build di-commit ke aml/<abi>/libsampx.so dan diupload sebagai artifact.
 
 on:
   push:
     branches: [main, master]
     paths:
       - 'source/sampx_android/**'
+      - 'libgtasa/**'
       - '.github/workflows/build_android.yml'
   pull_request:
     paths:
       - 'source/sampx_android/**'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
-    name: Android (${{ matrix.abi }}, NDK)
+    name: Android AML (${{ matrix.abi }})
     runs-on: ubuntu-latest
 
     strategy:
@@ -25,112 +35,84 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ----------------------------------------------------------------
-      # Setup Android NDK
-      # ----------------------------------------------------------------
-      - name: Setup Android NDK
+      - name: Setup Android NDK r25c
         uses: nttld/setup-ndk@v1
-        id: setup-ndk
+        id: ndk
         with:
           ndk-version: r25c
           add-to-path: true
 
-      # ----------------------------------------------------------------
-      # Clone AndroidModLoader (AML) — required for amlmod.h
-      # ----------------------------------------------------------------
       - name: Clone AndroidModLoader
         run: |
-          git clone --depth=1 https://github.com/RusJJ/AndroidModLoader.git "${{ github.workspace }}/aml"
+          git clone --depth=1 https://github.com/RusJJ/AndroidModLoader.git "${{ github.workspace }}/aml_sdk"
 
-      # ----------------------------------------------------------------
-      # Configure & Build
-      # ----------------------------------------------------------------
       - name: Configure CMake
         working-directory: source/sampx_android
         run: |
           cmake -B build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=${{ steps.setup-ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
+            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
             -DANDROID_ABI=${{ matrix.abi }} \
             -DANDROID_PLATFORM=android-21 \
-            -DAML_DIR="${{ github.workspace }}/aml" \
+            -DAML_DIR="${{ github.workspace }}/aml_sdk" \
             -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         working-directory: source/sampx_android
         run: cmake --build build
 
-      # ----------------------------------------------------------------
-      # Collect artifact
-      # ----------------------------------------------------------------
       - name: Collect SO
         working-directory: source/sampx_android
         run: |
           SO=$(find build -name "libpresmod_android.so" | head -1)
           [ -z "$SO" ] && { echo "libpresmod_android.so not found"; exit 1; }
-          cp "$SO" libpresmod_android.so
+          cp "$SO" libsampx.so
           echo "Built: $SO"
-          file libpresmod_android.so
+          file libsampx.so
 
-      - name: Upload SO
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: presmod_android-${{ matrix.abi }}
-          path: source/sampx_android/libpresmod_android.so
+          name: libsampx-${{ matrix.abi }}
+          path: source/sampx_android/libsampx.so
           if-no-files-found: error
 
   # ------------------------------------------------------------------ #
-  #  Release — push tag v*                                             #
+  #  Commit hasil build ke aml/<abi>/libsampx.so                       #
   # ------------------------------------------------------------------ #
-  release:
-    name: GitHub Release
+  commit-aml:
+    name: Commit aml binaries
     needs: build-android
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      contents: write
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
 
     steps:
-      - name: Download armeabi-v7a artifact
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download armeabi-v7a
         uses: actions/download-artifact@v4
         with:
-          name: presmod_android-armeabi-v7a
+          name: libsampx-armeabi-v7a
           path: dist/armeabi-v7a/
 
-      - name: Download arm64-v8a artifact
+      - name: Download arm64-v8a
         uses: actions/download-artifact@v4
         with:
-          name: presmod_android-arm64-v8a
+          name: libsampx-arm64-v8a
           path: dist/arm64-v8a/
 
-      - name: Rename artifacts
+      - name: Install into aml/
         run: |
-          mv dist/armeabi-v7a/libpresmod_android.so dist/libpresmod_android_v7a.so
-          mv dist/arm64-v8a/libpresmod_android.so  dist/libpresmod_android_v8a.so
+          mkdir -p aml/armeabi-v7a aml/arm64-v8a
+          cp dist/armeabi-v7a/libsampx.so aml/armeabi-v7a/libsampx.so
+          cp dist/arm64-v8a/libsampx.so  aml/arm64-v8a/libsampx.so
+          ls -lh aml/armeabi-v7a/libsampx.so aml/arm64-v8a/libsampx.so
 
-      - name: Create release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "presmod_android ${{ github.ref_name }}"
-          body: |
-            ## presmod_android ${{ github.ref_name }}
-
-            Prestige client mod untuk GTA SA Android via AndroidModLoader (AML).
-
-            **Credits:** Ar Sheeran Dev
-
-            ### Files
-            | File | ABI | Keterangan |
-            |------|-----|------------|
-            | `libpresmod_android_v7a.so` | armeabi-v7a | 32-bit ARM (kebanyakan SA-MP client) |
-            | `libpresmod_android_v8a.so` | arm64-v8a   | 64-bit ARM |
-
-            ### Instalasi
-            1. Pasang [AndroidModLoader](https://github.com/RusJJ/AndroidModLoader)
-            2. Copy `.so` yang sesuai ABI device ke folder `mods/` AML, rename ke `libpresmod_android.so`
-            3. Isi `presmod.ini` sesuai alamat fungsi `libsamp.so` client SA-MP-mu
-
-            ### Sinkronisasi server
-            Gunakan `prestige.inc` dan `presmod_http` di server.
-          files: |
-            dist/libpresmod_android_v7a.so
-            dist/libpresmod_android_v8a.so
+      - name: Commit and push
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f aml/armeabi-v7a/libsampx.so aml/arm64-v8a/libsampx.so
+          git diff --cached --quiet && echo "aml binaries already up to date" && exit 0
+          git commit -m "build: refresh aml libsampx.so (armeabi-v7a + arm64-v8a)"
+          git push

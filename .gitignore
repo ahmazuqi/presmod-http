@@ -20,3 +20,5 @@ client/
 # Logs and temp
 *.log
 *.tmp
+
+# libGTASA.so tracked in libgtasa/ --- NOT ignored
