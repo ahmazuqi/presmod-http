@@ -115,4 +115,8 @@ jobs:
           git add -f aml/armeabi-v7a/libsampx.so aml/arm64-v8a/libsampx.so
           git diff --cached --quiet && echo "aml binaries already up to date" && exit 0
           git commit -m "build: refresh aml libsampx.so (armeabi-v7a + arm64-v8a)"
-          git push
+          # Retry push dengan pull --rebase sampai 3x untuk menghindari race
+          # antara dua job paralel (v7a dan v8a) yang keduanya mencoba push.
+          for attempt in 1 2 3; do
+            git push && break || { git pull --rebase origin master; }
+          done
