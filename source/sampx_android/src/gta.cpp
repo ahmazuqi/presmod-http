@@ -45,66 +45,170 @@ bool Init() {
     if (!aml::LibBase(kLib)) return false;
     g_missing = 0;
 
+    // ----------------------------------------------------------------
+    // CGame::Process — nama di APK ini: _ZN5CGame7ProcessEv
+    // ----------------------------------------------------------------
     Bind(api.GameProcess, Member("CGame", "Process", "Ev"));
+
+    // ----------------------------------------------------------------
+    // CModelInfo::ms_modelInfoPtrs
+    // ----------------------------------------------------------------
     Bind(api.modelInfoPtrs, Member("CModelInfo", "ms_modelInfoPtrs", "E"));
 
-    Bind(api.RequestModel, Member("CStreaming", "RequestModel", "Eii"));
+    // ----------------------------------------------------------------
+    // CStreaming
+    // ----------------------------------------------------------------
+    BindAny(api.RequestModel, {
+        Member("CStreaming", "RequestModel", "Eii"),
+        Member("CStreaming", "RequestModel", "Ei"),
+    });
     Bind(api.LoadAllRequestedModels, Member("CStreaming", "LoadAllRequestedModels", "Eb"));
     Bind(api.RemoveModel, Member("CStreaming", "RemoveModel", "Ei"));
 
-    Bind(api.FindTxdSlot, Member("CTxdStore", "FindTxdSlot", "EPKc"));
-    Bind(api.AddTxdSlot, Member("CTxdStore", "AddTxdSlot", "EPKc"));
-    Bind(api.LoadTxd, Member("CTxdStore", "LoadTxd", "EiPKc"));
-    Bind(api.TxdAddRef, Member("CTxdStore", "AddRef", "Ei"));
-    Bind(api.TxdRemoveRef, Member("CTxdStore", "RemoveRef", "Ei"));
-    Bind(api.PushCurrentTxd, Member("CTxdStore", "PushCurrentTxd", "Ev"));
-    Bind(api.PopCurrentTxd, Member("CTxdStore", "PopCurrentTxd", "Ev"));
-    Bind(api.SetCurrentTxd, Member("CTxdStore", "SetCurrentTxd", "Ei"));
-    Bind(api.UseCommonVehicleTxd, Member("CVehicleModelInfo", "UseCommonVehicleTexDicationary", "Ev"));
-    Bind(api.StopCommonVehicleTxd, Member("CVehicleModelInfo", "StopUsingCommonVehicleTexDicationary", "Ev"));
+    // ----------------------------------------------------------------
+    // CTxdStore
+    // APK ini:
+    //   FindTxdSlotFromHashKey(int)   — _ZN9CTxdStore22FindTxdSlotFromHashKeyEi
+    //   AddTxdSlot(name, parent, b)   — _ZN9CTxdStore10AddTxdSlotEPKcS1_b  (3 args)
+    //   StartLoadTxd(slot, RwStream*) — _ZN9CTxdStore12StartLoadTxdEiP8RwStream
+    //   SetCurrentTxd(slot, name)     — _ZN9CTxdStore13SetCurrentTxdEiPKc   (2 args)
+    //   AddRef, RemoveRefWithoutDelete, PushCurrentTxd, PopCurrentTxd
+    // ----------------------------------------------------------------
+    BindAny(api.FindTxdSlot, {
+        "_ZN9CTxdStore22FindTxdSlotFromHashKeyEi",   // APK
+        Member("CTxdStore", "FindTxdSlot", "EPKc"),  // fallback PC-style
+    });
+    // 3-arg AddTxdSlot dari APK; fallback ke 1-arg (PC) jika tidak ada.
+    BindAny(api.AddTxdSlot, {
+        "_ZN9CTxdStore10AddTxdSlotEPKcS1_b",         // APK
+        Member("CTxdStore", "AddTxdSlot", "EPKc"),
+    });
+    BindAny(api.LoadTxd, {
+        "_ZN9CTxdStore12StartLoadTxdEiP8RwStream",   // APK
+        Member("CTxdStore", "LoadTxd", "EiPKc"),
+    });
+    Bind(api.TxdAddRef, "_ZN9CTxdStore6AddRefEi");
+    BindAny(api.TxdRemoveRef, {
+        "_ZN9CTxdStore22RemoveRefWithoutDeleteEi",   // APK
+        "_ZN9CTxdStore9RemoveRefEi",
+    });
+    Bind(api.PushCurrentTxd, "_ZN9CTxdStore14PushCurrentTxdEv");
+    Bind(api.PopCurrentTxd,  "_ZN9CTxdStore13PopCurrentTxdEv");
+    // 2-arg SetCurrentTxd dari APK: (int slot, const char* name)
+    BindAny(api.SetCurrentTxd, {
+        "_ZN9CTxdStore13SetCurrentTxdEiPKc",         // APK
+        Member("CTxdStore", "SetCurrentTxd", "Ei"),  // fallback 1-arg
+    });
 
-    Bind(api.ClumpSetClump, Member("CClumpModelInfo", "SetClump", "EP7RpClump"));
-    Bind(api.VehicleSetClump, Member("CVehicleModelInfo", "SetClump", "EP7RpClump"));
-    Bind(api.PedSetClump, Member("CPedModelInfo", "SetClump", "EP7RpClump"));
-    Bind(api.WeaponSetClump, Member("CWeaponModelInfo", "SetClump", "EP7RpClump"));
-    Bind(api.AtomicSetAtomic, Member("CAtomicModelInfo", "SetAtomic", "EP8RpAtomic"));
-    Bind(api.ClumpDeleteRwObject, Member("CClumpModelInfo", "DeleteRwObject", "Ev"));
+    // ----------------------------------------------------------------
+    // CVehicleModelInfo common vehicle TXD
+    // APK: UseCommonVehicleTexDicationary (30 chars), StopUsingCommonVehicleTexDicationary (36 chars)
+    // ----------------------------------------------------------------
+    Bind(api.UseCommonVehicleTxd,  "_ZN17CVehicleModelInfo30UseCommonVehicleTexDicationaryEv");
+    Bind(api.StopCommonVehicleTxd, "_ZN17CVehicleModelInfo36StopUsingCommonVehicleTexDicationaryEv");
+
+    // ----------------------------------------------------------------
+    // Model info SetClump / SetAtomic / DeleteRwObject
+    // ----------------------------------------------------------------
+    Bind(api.ClumpSetClump,   Member("CClumpModelInfo",   "SetClump",        "EP7RpClump"));
+    Bind(api.VehicleSetClump, Member("CVehicleModelInfo", "SetClump",        "EP7RpClump"));
+    Bind(api.PedSetClump,     Member("CPedModelInfo",     "SetClump",        "EP7RpClump"));
+    Bind(api.WeaponSetClump,  Member("CWeaponModelInfo",  "SetClump",        "EP7RpClump"));
+    Bind(api.AtomicSetAtomic, Member("CAtomicModelInfo",  "SetAtomic",       "EP8RpAtomic"));
+    Bind(api.ClumpDeleteRwObject,   Member("CClumpModelInfo",   "DeleteRwObject", "Ev"));
     Bind(api.VehicleDeleteRwObject, Member("CVehicleModelInfo", "DeleteRwObject", "Ev"), false);
-    Bind(api.PedDeleteRwObject, Member("CPedModelInfo", "DeleteRwObject", "Ev"), false);
-    Bind(api.AtomicDeleteRwObject, Member("CAtomicModelInfo", "DeleteRwObject", "Ev"));
+    Bind(api.PedDeleteRwObject,     Member("CPedModelInfo",     "DeleteRwObject", "Ev"), false);
+    Bind(api.AtomicDeleteRwObject,  Member("CAtomicModelInfo",  "DeleteRwObject", "Ev"));
 
+    // ----------------------------------------------------------------
+    // CColModel ctor
+    // ----------------------------------------------------------------
     BindAny(api.ColModelCtor, {"_ZN9CColModelC1Ev", "_ZN9CColModelC2Ev"});
-    Bind(api.LoadCol1, Member("CFileLoader", "LoadCollisionModel", "EPhR9CColModel"));
-    Bind(api.LoadCol2, Member("CFileLoader", "LoadCollisionModelVer2", "EPhjR9CColModelPKc"));
-    Bind(api.LoadCol3, Member("CFileLoader", "LoadCollisionModelVer3", "EPhjR9CColModelPKc"));
-    Bind(api.LoadCol4, Member("CFileLoader", "LoadCollisionModelVer4", "EPvjR9CColModelPKc"), false);
-    if (!api.LoadCol4) Bind(api.LoadCol4, Member("CFileLoader", "LoadCollisionModelVer4", "EPhjR9CColModelPKc"));
 
-    Bind(api.RwStreamOpen, "RwStreamOpen");
-    Bind(api.RwStreamClose, "RwStreamClose");
-    Bind(api.RwStreamFindChunk, "RwStreamFindChunk");
-    Bind(api.RpClumpStreamRead, "RpClumpStreamRead");
-    Bind(api.RpClumpDestroy, "RpClumpDestroy");
-    Bind(api.RpClumpForAllAtomics, "RpClumpForAllAtomics");
-    Bind(api.RpAtomicClone, "RpAtomicClone");
-    Bind(api.RpAtomicSetFrame, "RpAtomicSetFrame");
-    Bind(api.RwFrameCreate, "RwFrameCreate");
+    // ----------------------------------------------------------------
+    // CFileLoader collision
+    // APK:
+    //   LoadCollisionModel(buf, model, name)      — 3 args
+    //   LoadCollisionModelVer2/3/4(buf, sz, m, n) — 4 args
+    // ----------------------------------------------------------------
+    // Ver1: (unsigned char*, CColModel&, const char*)
+    Bind(api.LoadCol1, "_ZN11CFileLoader18LoadCollisionModelEPhR9CColModelPKc");
+    // Ver2: (unsigned char*, unsigned, CColModel&, const char*)
+    Bind(api.LoadCol2, "_ZN11CFileLoader22LoadCollisionModelVer2EPhjR9CColModelPKc");
+    // Ver3
+    Bind(api.LoadCol3, "_ZN11CFileLoader22LoadCollisionModelVer3EPhjR9CColModelPKc");
+    // Ver4 — coba dua varian signature
+    BindAny(api.LoadCol4, {
+        "_ZN11CFileLoader22LoadCollisionModelVer4EPhjR9CColModelPKc",
+        Member("CFileLoader", "LoadCollisionModelVer4", "EPvjR9CColModelPKc"),
+    });
 
+    // ----------------------------------------------------------------
+    // RenderWare — symbol di APK ini bukan bare name tapi C-mangled.
+    // AML::Sym biasanya resolve bare name juga, tapi kita sediakan
+    // mangled sebagai fallback eksplisit.
+    // ----------------------------------------------------------------
+    BindAny(api.RwStreamOpen, {
+        "RwStreamOpen",
+        "_Z12RwStreamOpen12RwStreamType18RwStreamAccessTypePKv",
+    });
+    BindAny(api.RwStreamClose, {
+        "RwStreamClose",
+        "_Z13RwStreamCloseP8RwStreamPv",
+    });
+    BindAny(api.RwStreamFindChunk, {
+        "RwStreamFindChunk",
+        "_Z17RwStreamFindChunkP8RwStreamjPjS1_",
+    });
+    BindAny(api.RpClumpStreamRead, {
+        "RpClumpStreamRead",
+        "_Z17RpClumpStreamReadP8RwStream",
+    });
+    BindAny(api.RpClumpDestroy, {
+        "RpClumpDestroy",
+        "_Z14RpClumpDestroyP7RpClump",
+    });
+    BindAny(api.RpClumpForAllAtomics, {
+        "RpClumpForAllAtomics",
+        "_Z20RpClumpForAllAtomicsP7RpClumpPFP8RpAtomicS2_PvES3_",
+    });
+    BindAny(api.RpAtomicClone, {
+        "RpAtomicClone",
+        "_Z13RpAtomicCloneP8RpAtomic",
+    });
+    BindAny(api.RpAtomicSetFrame, {
+        "RpAtomicSetFrame",
+        "_Z16RpAtomicSetFrameP8RpAtomicP7RwFrame",
+    });
+    BindAny(api.RwFrameCreate, {
+        "RwFrameCreate",
+        "_Z13RwFrameCreatev",
+    });
+
+    // ----------------------------------------------------------------
+    // FX — CreateFxSystem ada dua overload di APK ini:
+    //   (FxSystemBP_c*, RwMatrixTag*, RwMatrixTag*, unsigned char)   — 4 args
+    //   (char*, RwV3d*, RwMatrixTag*, unsigned char)                 — 4 args
+    // Kita butuh yang kedua (by-name).
+    // ----------------------------------------------------------------
     Bind(api.fxManager, "g_fxMan");
     BindAny(api.CreateFxSystem, {
-        Member("FxManager_c", "CreateFxSystem", "EPcP5RwV3dP11RwMatrixTagh"),
-        Member("FxManager_c", "CreateFxSystem", "EPKcP5RwV3dP11RwMatrixTagh"),
-        Member("FxManager_c", "CreateFxSystem", "EPcP5RwV3dP11RwMatrixTagb"),
+        "_ZN11FxManager_c14CreateFxSystemEPcP5RwV3dP11RwMatrixTagh",    // (char*,V3d*,Mat*,uc)
+        "_ZN11FxManager_c14CreateFxSystemEPKcP5RwV3dP11RwMatrixTagh",   // (const char*,...)
+        "_ZN11FxManager_c14CreateFxSystemEPcP11RwMatrixTagS2_h",        // (char*,Mat*,Mat*,uc)
     });
-    Bind(api.FxPlay, Member("FxSystem_c", "Play", "Ev"));
-    Bind(api.FxPlayAndKill, Member("FxSystem_c", "PlayAndKill", "Ev"));
-    Bind(api.FxKill, Member("FxSystem_c", "Kill", "Ev"));
+    Bind(api.FxPlay,       "_ZN10FxSystem_c4PlayEv");
+    Bind(api.FxPlayAndKill,"_ZN10FxSystem_c11PlayAndKillEv");
+    Bind(api.FxKill,       "_ZN10FxSystem_c4KillEv");
 
-    Bind(api.camera, "TheCamera");
+    // ----------------------------------------------------------------
+    // Camera
+    // ----------------------------------------------------------------
+    Bind(api.camera,        "TheCamera");
     Bind(api.CamShakeNoPos, "_Z13CamShakeNoPosP7CCameraf");
 
     Log("libGTASA symbols resolved, %d missing", g_missing);
     return api.GameProcess != nullptr;
 }
 
-}
+} // namespace sx::gta
