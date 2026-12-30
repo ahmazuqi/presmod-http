@@ -94,6 +94,21 @@ bool Init(ChatFilter filter) {
     g_sendArgs = aml::CfgString("samp", "send_args", "this_text") == "text" ? SendArgs::Text : SendArgs::ThisText;
 
     if (!chat || !g_sendFn) {
+        // Fallback: coba Keyboard::submit dari libMultiSA sebagai chat hook
+        // dan send function sekaligus.
+        uintptr_t kbSubmit = aml::Sym(lib.c_str(), "_ZN8Keyboard6submitERKNSt6__ndk112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEE");
+        if (!kbSubmit) kbSubmit = aml::Sym("libMultiSA.so", "_ZN8Keyboard6submitERKNSt6__ndk112basic_stringIcNS0_11char_traitsIcEENS0_9allocatorIcEEEE");
+        if (kbSubmit) {
+            // Keyboard::submit(const std::string&) — this_text style
+            chat = kbSubmit;
+            g_sendFn = kbSubmit;
+            g_chatArgs = ChatArgs::ThisText;
+            g_sendArgs = SendArgs::ThisText;
+            Log("using Keyboard::submit as chat/send fallback");
+        }
+    }
+
+    if (!chat || !g_sendFn) {
         if (!g_warned && Ticks() - g_firstTry > 10000) {
             g_warned = true;
             Log("%s found but chat/send addresses are not configured, see sampx.ini", lib.c_str());
