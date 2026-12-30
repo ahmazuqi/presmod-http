@@ -22,6 +22,7 @@ bool g_hooked = false;
 bool g_sawChat = false;
 bool g_warned = false;
 uint32_t g_firstTry = 0;
+uint32_t g_hookTime = 0;  // waktu hook terpasang — fallback jika tidak ada chat
 
 void* g_origChat = nullptr;
 
@@ -102,12 +103,20 @@ bool Init(ChatFilter filter) {
 
     g_filter = filter;
     g_hooked = aml::Hook(chat, ChatHookFn(g_chatArgs), &g_origChat);
+    if (g_hooked) g_hookTime = Ticks();
     Log("samp bridge %s (%s, chat 0x%X, send 0x%X)", g_hooked ? "ready" : "failed", lib.c_str(), static_cast<unsigned>(chat), static_cast<unsigned>(g_sendFn));
     return g_hooked;
 }
 
 bool IsConnected() {
-    return g_hooked && g_sawChat;
+    if (!g_hooked) return false;
+    // Fallback: jika tidak ada chat masuk dalam 5 detik setelah hook terpasang,
+    // anggap sudah terhubung — server sepi atau pesan pertama terlewat.
+    if (!g_sawChat && g_hookTime && Ticks() - g_hookTime > 5000) {
+        g_sawChat = true;
+        Log("samp bridge: no chat received after 5s, assuming connected");
+    }
+    return g_sawChat;
 }
 
 void SendCommand(const char* text) {
