@@ -140,8 +140,23 @@ void SendCommand(const char* text) {
         reinterpret_cast<void (*)(const char*)>(g_sendFn)(text);
         return;
     }
-    void* self = g_sendThis ? *reinterpret_cast<void**>(g_sendThis) : nullptr;
-    if (!self) return;
+    // this_text: ambil this pointer dari g_sendThis sebagai pointer-ke-pointer
+    void* self = nullptr;
+    if (g_sendThis) {
+        // pNetwork adalah pointer langsung ke SAMPNetwork*, bukan pointer-ke-pointer
+        self = reinterpret_cast<void*>(g_sendThis);
+        // Jika nilai di alamat itu adalah pointer lain (pointer-ke-pointer), deref sekali
+        void* deref = *reinterpret_cast<void**>(g_sendThis);
+        if (deref) self = deref;
+    }
+    if (!self) {
+        Log("SendCommand: self is null, cannot send '%s'", text);
+        return;
+    }
+    // Buat std::string di stack dan panggil fungsi
+    // Fungsi yang accept const std::string& dari C++ tidak bisa dipanggil
+    // langsung dengan (void*, const char*) — gunakan SendChatCommand(const char*)
+    // yang ada di SAMPNetwork sebagai static-style call dengan this di r0
     reinterpret_cast<void (*)(void*, const char*)>(g_sendFn)(self, text);
 }
 
